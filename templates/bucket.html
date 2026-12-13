@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Bucket details{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% macro token(action) %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="actor" value="{{ actor }}"><input type="hidden" name="action" value="{{ action }}">{% endmacro %}
+<p class="eyebrow">S3 / {{ environments[environment] }}</p>
+<a href="{{ lab_url('storage') }}">← All buckets</a>
+<h1 class="wrap-text">{{ bucket.name|resource_label }}</h1>{{ technical_name(bucket.name) }}<p class="subheading">{{ bucket.region }} · {{ bucket.id }}</p><p class="muted-copy">Bucket ARN: <code class="wrap-text">{{ bucket_arn }}</code> <button type="button" class="lab-button lab-secondary copy-control" data-copy="{{ bucket_arn }}" hidden>Copy ARN</button></p>
+{% if error %}<p class="lab-error" role="alert">{{ error }}</p>{% endif %}
+<nav class="network-jump" aria-label="Page sections"><a href="#configuration">Bucket configuration</a><a href="#write-object">Write a text object</a><a href="#objects">Current objects</a><a href="#versions">All versions and delete markers</a><a href="#delete-bucket">Delete bucket</a></nav>
+<section id="configuration" class="panel page-panel"><h2>Bucket configuration</h2>
+{% if config_read.versioning and config_read.encryption and config_read.block_public_access %}<form class="lab-form" method="post" action="{{ lab_url('bucket', bucket_id=bucket.id) }}">
+{{ token('configure') }}
+<label>Versioning<select name="versioning">{% for v in (['Disabled','Enabled'] if bucket.configuration.versioning == 'Disabled' else ['Enabled','Suspended']) %}<option {% if v == bucket.configuration.versioning %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>Default encryption<select name="encryption">{% for value in encryptions %}<option {% if value == bucket.configuration.encryption %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+<label class="lab-check"><input type="checkbox" name="block_public_access" {% if bucket.configuration.block_public_access %}checked{% endif %}> Block public access</label>
+<button class="lab-button">Save configuration</button>
+</form>{% else %}<p>Some configuration settings are restricted. Visible settings:</p><ul>{% for field, value in bucket.configuration.items() %}<li>{{ field }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
+<details><summary>Optional learning guide</summary><p>Versioning retains overwritten objects; a delete marker hides an object rather than erasing its versions. Encryption and public-access settings are simulated metadata only: no encryption or public endpoint exists in this lab.</p></details>
+</section>
+<section id="write-object" class="panel page-panel"><h2>Write a text object</h2>
+<form class="lab-form" method="post" action="{{ lab_url('bucket', bucket_id=bucket.id) }}">
+{{ token('put') }}
+<label>Object key<input name="key" required maxlength="1024" placeholder="logs/example.txt"></label>
+<label>Text content<textarea name="content" rows="4" maxlength="65536" placeholder="Fictional training data only"></textarea></label>
+<button class="lab-button">Put object</button>
+</form>
+</section>
+<section id="objects" class="panel page-panel"><div class="panel-heading"><h2>Current objects</h2><span class="count">{{ objects|length }}</span></div>
+{% for object in objects %}<div class="inventory-row"><div class="wrap-text"><strong>{{ object.object_key }}</strong>{% if object.read_allowed %}<details><summary>View content</summary><pre class="object-content">{{ object.content }}</pre></details>{% else %}<p class="muted-copy">Access Denied: s3:GetObject</p>{% endif %}</div><form method="post" action="{{ lab_url('bucket', bucket_id=bucket.id) }}">{{ token('delete_object') }}<input type="hidden" name="key" value="{{ object.object_key }}"><button class="lab-button lab-danger" data-delete-review>Delete object</button></form></div>
+{% else %}<p>{{ "No current objects." if can_list else "Access Denied: s3:ListBucket" }}</p>{% endfor %}
+</section>
+<section id="versions" class="panel page-panel"><h2>All versions and delete markers</h2>
+{% for object in versions %}<div class="inventory-row"><div class="wrap-text"><strong>{{ object.object_key }} {% if object.delete_marker %}· Delete marker{% endif %}</strong><p class="muted-copy">{{ object.version_id }} · {{ object.created_at|pacific_time }}</p>{% if not object.delete_marker %}{% if object.read_allowed %}<details><summary>View version content</summary><pre class="object-content">{{ object.content }}</pre></details>{% else %}<p class="muted-copy">Access Denied: s3:GetObjectVersion</p>{% endif %}{% endif %}</div><form method="post" action="{{ lab_url('bucket', bucket_id=bucket.id) }}">{{ token('delete_version') }}<input type="hidden" name="version_id" value="{{ object.version_id }}"><button class="lab-button lab-danger" data-delete-review>Permanently delete version</button></form></div>
+{% else %}<p>{{ "No versions." if can_versions else "Access Denied: s3:ListBucketVersions" }}</p>{% endfor %}
+</section>
+<section id="delete-bucket" class="panel page-panel"><h2>Delete bucket</h2><p>Requires removing every object version and delete marker first.</p>
+<form method="post" action="{{ lab_url('bucket', bucket_id=bucket.id) }}">{{ token('delete_bucket') }}<button class="lab-button lab-danger" data-delete-review {% if versions %}disabled{% endif %}>Delete empty bucket</button></form></section>
+{% endblock %}

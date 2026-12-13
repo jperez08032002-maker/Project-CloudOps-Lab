@@ -1,0 +1,5 @@
+{%- macro technical_name(name) -%}
+{%- if name|resource_label != name -%}
+<details class="technical-name"><summary>Technical name</summary><code class="wrap-text">{{ name }}</code><button type="button" class="lab-button lab-secondary copy-control" data-copy="{{ name }}" hidden>Copy technical name</button></details>
+{%- endif -%}
+{%- endmacro -%}

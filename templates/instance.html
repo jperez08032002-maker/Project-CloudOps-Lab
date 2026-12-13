@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}EC2 instance details{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% macro token(action) %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="actor" value="{{ actor }}"><input type="hidden" name="action" value="{{ action }}">{% endmacro %}
+<p class="eyebrow">EC2 / {{ environments[environment] }}</p>
+<a href="{{ lab_url('ec2_page') }}">← All instances</a>
+<h1>{{ vm.name|resource_label }}</h1>{{ technical_name(vm.name) }}<p class="subheading">{{ vm.id }} · {{ vm.region }}</p>
+{% if error %}<p role="alert" class="lab-error">{{ error }}</p>{% endif %}
+<nav class="network-jump" aria-label="Page sections"><a href="#instance-details">Instance details</a><a href="#status">Status checks</a><a href="#actions">Instance actions</a><a href="#role">IAM role association</a><a href="#s3-probe">Test S3 access</a></nav>
+<section id="instance-details" class="panel page-panel"><div class="panel-heading"><h2>Instance details</h2><span class="status status-{{ vm.status }}">{{ vm.state }}</span></div>
+<p>Instance type: <strong>{{ vm.instance_type }}</strong> · {{ vm.vcpu }} vCPU / {{ vm.memory_gib }} GiB RAM</p>
+<p>Amazon Machine Image (AMI): <strong>{{ vm.image }}</strong></p>
+<p>Instance ARN: <code class="wrap-text">{{ vm.arn }}</code> <button type="button" class="lab-button lab-secondary copy-control" data-copy="{{ vm.arn }}" hidden>Copy ARN</button></p><p>Launched: {{ vm.launched_at|pacific_time }}</p>
+</section>
+<section id="status" class="panel page-panel"><h2>Status checks</h2><div class="inventory-row"><strong>System status check</strong><span class="status">{{ vm.system_check }}</span></div><div class="inventory-row"><strong>Instance status check</strong><span class="status">{{ vm.instance_check }}</span></div>
+<details><summary>Optional learning guide</summary><p>System checks model the underlying host; instance checks model guest health. A seeded transient guest fault may clear after a reboot. Real failures have many causes and reboot is not a universal fix.</p></details></section>
+<section id="actions" class="panel page-panel"><h2>Instance actions</h2>
+{% if vm.state == 'terminated' %}<p>This instance is terminated and cannot be restarted. Its record is retained for training.</p>{% else %}
+<div class="instance-action-row">
+{% for action,label in [('start','Start instance'),('stop','Stop instance'),('reboot','Reboot instance')] %}
+{% if (action == 'start' and vm.state == 'stopped') or (action != 'start' and vm.state == 'running') %}
+<form method="post" action="{{ lab_url('instance_page',instance_id=vm.id) }}">{{ token(action) }}<button class="lab-button">{{ label }}</button></form>
+{% endif %}{% endfor %}
+</div>
+<div class="instance-danger-zone"><h3>Danger zone</h3><p class="muted-copy">Termination is permanent for this simulated instance.</p>
+<form method="post" class="lab-form" action="{{ lab_url('instance_page',instance_id=vm.id) }}">{{ token('terminate') }}<label class="lab-check"><input type="checkbox" name="confirm" value="yes" required> Confirm permanent termination of this simulated instance</label><button class="lab-button lab-danger">Terminate instance</button></form></div>
+{% endif %}
+</section>
+<section id="role" class="panel page-panel"><h2>IAM role association</h2><p>Current IAM role: <strong>{{ (vm.role or 'None')|resource_label }}</strong></p>{{ technical_name(vm.role) if vm.role else '' }}
+{% if vm.state != 'terminated' %}<form method="post" class="lab-form" action="{{ lab_url('instance_page',instance_id=vm.id) }}">{{ token('role') }}
+<label>IAM role<select name="role" data-search-select="roles"><option value="">None</option>{% for role in roles %}<option value="{{ role }}" {% if role == vm.role %}selected{% endif %}>{{ role|resource_label }}</option>{% endfor %}</select></label><button class="lab-button">Save IAM role</button></form>{% endif %}
+</section>
+<section id="s3-probe" class="panel page-panel"><h2>Test S3 access</h2><p>Permission-only simulation using the associated role. No object is read, created or changed.</p>
+{% if probe %}<div role="status" class="{% if probe.decision != 'allow' %}lab-error{% else %}status status-healthy{% endif %}"><strong>{{ probe.decision|upper }}</strong> · {{ probe.role }} · {{ probe.action }} · {{ probe.arn }}</div>{% endif %}
+{% if vm.state == 'running' and vm.role and buckets and vm.role in roles %}
+<form method="post" class="lab-form" action="{{ lab_url('instance_page',instance_id=vm.id) }}">{{ token('probe') }}
+<label>Bucket<select name="bucket" data-search-select="buckets">{% for bucket in buckets %}<option value="{{ bucket.id }}">{{ bucket.name|resource_label }}</option>{% endfor %}</select></label>
+<label>Object key<input name="key" required maxlength="1024" placeholder="app/test.log"></label>
+<label>S3 action<select name="s3_action"><option>s3:PutObject</option><option>s3:GetObject</option></select></label><button class="lab-button">Test S3 access</button></form>
+{% else %}<p>Requires a running instance, an associated role, and operator access to list buckets and pass that role.</p>{% endif %}
+</section>
+{% if network_visible %}
+<section class="panel page-panel"><h2>Network configuration</h2>
+{% if assignment %}<p>VPC: <strong>{{ assignment.vpc_name|resource_label }}</strong></p>{{ technical_name(assignment.vpc_name) }}<p>Subnet: <strong>{{ assignment.subnet_name|resource_label }}</strong></p>{{ technical_name(assignment.subnet_name) }}<p>Security group: <strong>{{ assignment.group_name|resource_label }}</strong></p>{{ technical_name(assignment.group_name) }}<p>Private IPv4: <code>{{ assignment.private_ip }}</code> · Public IPv4: <code>{{ assignment.public_ip or 'None' }}</code></p>{% else %}<p>No simulated network assignment.</p>{% endif %}
+<a class="lab-button" href="{{ lab_url('network_page') }}#assignments">Manage network assignments</a></section>
+{% endif %}
+{% endblock %}

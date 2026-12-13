@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Cloud resources{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+<p class="eyebrow">RESOURCE MANAGEMENT</p><h1>Cloud resources</h1>
+<p class="subheading">{{ "Explore simulated cloud service modules." if view == "services" else "Browse the resources visible to your active simulated identity." }}</p>
+<nav class="network-jump resource-tabs" aria-label="Resource views">
+  <a class="nav-link {% if view == 'services' %}active{% endif %}" {% if view == 'services' %}aria-current="page"{% endif %} href="{{ lab_url('resources', view='services') }}">Service modules</a>
+  <a class="nav-link {% if view == 'inventory' %}active{% endif %}" {% if view == 'inventory' %}aria-current="page"{% endif %} href="{{ lab_url('resources', view='inventory') }}">Inventory</a>
+</nav>
+
+{% if view == 'services' %}
+<div id="services" class="resource-module-grid">
+  {% for title, description, button, url in [
+    ('S3 · Object storage', 'Manage buckets, objects and storage configuration.', 'Open S3', lab_url('storage')),
+    ('IAM · Identity and access management', 'Manage local users, groups, roles and policies.', 'Open IAM', lab_url('iam_page')),
+    ('EC2 · Elastic Compute Cloud', 'Manage simulated instances and IAM role associations.', 'Open EC2', lab_url('ec2_page')),
+    ('VPC · Virtual Private Cloud', 'Manage local virtual networks, routing and simulated connectivity.', 'Open VPC', lab_url('network_page')),
+    ('CloudWatch · Monitoring', 'Review simulated EC2 metrics, CPU alarms and application logs.', 'Open CloudWatch', lab_url('monitoring', view='cloudwatch')),
+    ('CloudTrail · Authorization history', 'Review IAM decisions and the Event log.', 'Open CloudTrail', lab_url('monitoring', view='cloudtrail'))
+  ] %}
+  <section class="panel resource-module">
+    <h2>{{ title }}</h2>
+    <p class="muted-copy">{{ description }}</p>
+    <a class="lab-button" href="{{ url }}">{{ button }}</a>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<section id="inventory" class="panel page-panel">
+  <div class="panel-heading"><h2>Inventory</h2><span class="count">{{ pagination.matching }} of {{ total }} resources</span></div>
+  <form class="inventory-filter resource-filters" method="get" action="{{ url_for('resources') }}">
+    <input type="hidden" name="env" value="{{ environment }}">
+    <input type="hidden" name="actor" value="{{ actor }}">
+    <input type="hidden" name="view" value="inventory">
+    <label>Search inventory<input type="search" name="search" value="{{ filters.search }}" maxlength="120" placeholder="Search by name or ID"></label>
+    <label>Service<select name="service"><option value="">All services</option>{% for service in inventory_services %}<option value="{{ service }}" {% if filters.service == service %}selected{% endif %}>{{ service }}</option>{% endfor %}</select></label>
+    <button class="lab-button">Apply filters</button>
+    <a class="lab-button lab-secondary" href="{{ lab_url('resources', view='inventory') }}">Clear filters</a>
+  </form>
+  {% if pagination.matching %}<p class="muted-copy">Showing {{ pagination.start }}–{{ pagination.end }} of {{ pagination.matching }} matching resources</p>{% endif %}
+  {% for resource in resources %}
+  <div class="inventory-row" data-inventory-row data-service="{{ resource.service }}">
+    <div class="wrap-text">
+      <strong>{% if resource.service == "S3" %}<a href="{{ lab_url('bucket', bucket_id=resource.id) }}">{{ resource.name|resource_label }}</a>{% elif resource.service == "EC2" %}<a href="{{ lab_url('instance_page', instance_id=resource.id) }}">{{ resource.name|resource_label }}</a>{% else %}{{ resource.name|resource_label }}{% endif %}</strong>
+      {{ technical_name(resource.name) }}
+      <p class="muted-copy">{{ resource.service }} · {{ resource.region if resource.service != "S3" or permits("s3:GetBucketLocation", "arn:aws:s3:::" ~ resource.name) else "Region restricted" }} · {{ resource.id }}</p>
+    </div>
+    <span class="status status-{{ resource.status }}">{{ resource.status }}</span>
+  </div>
+  {% else %}
+    <div class="empty-state">
+      {% if total %}<h3>No matching resources</h3><p>Clear filters or try a different name or ID.</p>
+      {% else %}<h3>No resources visible</h3><p>Explore Service modules to manage resources within your simulated permissions.</p>{% endif %}
+    </div>
+  {% endfor %}
+  {% if pagination.pages > 1 %}
+    {% macro page_url(number) %}{{ lab_url('resources', view='inventory', page=number, search=filters.search, service=filters.service) }}{% endmacro %}
+    <nav class="ticket-pagination" aria-label="Inventory pages">
+      {% if pagination.page > 1 %}<a href="{{ page_url(pagination.page - 1) }}">← Previous</a>{% else %}<span class="page-disabled">← Previous</span>{% endif %}
+      {% for number in pagination.numbers %}
+        {% if not loop.first and number > loop.previtem + 1 %}<span aria-hidden="true">…</span>{% endif %}
+        {% if number == pagination.page %}<span class="page-current" aria-current="page">{{ number }}</span>{% else %}<a href="{{ page_url(number) }}" aria-label="Page {{ number }}">{{ number }}</a>{% endif %}
+      {% endfor %}
+      {% if pagination.page < pagination.pages %}<a href="{{ page_url(pagination.page + 1) }}">Next →</a>{% else %}<span class="page-disabled">Next →</span>{% endif %}
+      <span class="muted-copy">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+    </nav>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

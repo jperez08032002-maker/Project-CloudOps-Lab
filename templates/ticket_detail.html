@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Ticket details{% endblock %}
+{% macro check_row(check) %}
+  <div class="inventory-row">
+    <div class="wrap-text"><strong>{{ check.label }}</strong><p class="muted-copy">{{ check.detail }}</p></div>
+    <span class="status {{ 'validation-pass' if check.passed else 'validation-fail' }}">{{ 'PASS' if check.passed else 'FAIL' }}</span>
+  </div>
+{% endmacro %}
+{% macro validation_results(report) %}
+  {% set passed = report.checks|selectattr('passed')|list %}
+  {% set failed = report.checks|rejectattr('passed')|list %}
+  <div class="validation-result" role="status">
+    <p class="{{ 'validation-pass' if report.passed else 'validation-fail' }}">
+      <strong>{{ 'All resolution checks passed' if report.passed else 'Resolution checks not yet passed' }} · {{ passed|length }} of {{ report.checks|length }}</strong>
+    </p>
+    <p class="muted-copy">{{ 'Verified at completion' if report.recorded else 'Checked current state' }}: {{ report.validated_at|pacific_time }}{% if not report.recorded %} · Rechecked on completion{% endif %}</p>
+    {% if failed %}
+      <section class="validation-failures" aria-label="Failed resolution checks">
+        <h4 class="validation-fail">Failed checks ({{ failed|length }})</h4>
+        {% for check in failed %}{{ check_row(check) }}{% endfor %}
+      </section>
+    {% endif %}
+    {% if passed %}
+      <details class="validation-passed-checks">
+        <summary>View passed checks ({{ passed|length }})</summary>
+        {% for check in passed %}{{ check_row(check) }}{% endfor %}
+      </details>
+    {% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% macro update_token(action) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="actor" value="{{ actor }}">
+<input type="hidden" name="action" value="{{ action }}">
+{% endmacro %}
+<p class="eyebrow">INCIDENT MANAGEMENT / {{ environments[environment] }}</p>
+<a href="{{ lab_url('ticket_queue') }}">← All tickets</a>
+<h1 class="wrap-text">{{ ticket.title }}</h1>
+<p class="subheading">{{ ticket.display_id }} · {{ ticket_status_labels[ticket.status] }}</p>
+{% if error %}<p role="alert" class="lab-error">{{ error }}</p>{% endif %}
+{% if incident %}
+<nav class="network-jump" aria-label="Ticket sections">
+  <a href="#ticket-details">Ticket details</a>
+  <a href="#affected-resources">Affected resources</a>
+  {% if guidance is defined and guidance is not none %}<a href="#troubleshooting-hints">Optional troubleshooting hints</a>{% endif %}
+  <a href="#investigation-resolution">Investigation and resolution</a>
+</nav>
+{% endif %}
+<section id="ticket-details" class="panel page-panel">
+  <div class="panel-heading"><h2>Ticket details</h2><span class="status">{{ ticket.priority|title }} · {{ ticket_status_labels[ticket.status] }}</span></div>
+  {% if incident %}<p><strong>Ticket type:</strong> Incident ticket</p>{% endif %}
+  <p><strong>Service:</strong> {{ ticket.service or 'Uncategorized' }}</p>
+  <p><strong>Difficulty:</strong> {{ ticket.difficulty or 'Not recorded' }}</p>
+  <p><strong>Assigned to:</strong> {{ ticket.assignee or 'Not recorded' }}</p>
+  <p><strong>Environment:</strong> {{ environments[environment] }}</p>
+  {% if ticket.assigned_at %}<p class="muted-copy">Assigned: {{ ticket.assigned_at|pacific_time }}</p>{% endif %}
+  <details class="technical-name"><summary>Technical ticket ID</summary><code>{{ ticket.id }}</code><p class="muted-copy">Original local or private inbox identifier; retained for compatibility.</p></details>
+  <h3>Incident description</h3><p class="wrap-text">{{ ticket.description }}</p>
+  {% if ticket.expected_outcome %}<h3>Expected outcome</h3><p class="wrap-text">{{ ticket.expected_outcome }}</p>{% endif %}
+</section>
+{% if incident %}
+<section id="affected-resources" class="panel page-panel"><h2>Affected resources</h2>
+  {% if affected %}
+    <p class="muted-copy">These resources belong to this incident. Investigate through the existing service controls.</p>
+    {% for resource in affected %}<div class="inventory-row"><div class="wrap-text"><strong><a href="{{ resource.url }}">{{ resource.display_name|resource_label }}</a></strong>{{ technical_name(resource.display_name) }}{% if resource.display_name|resource_label == resource.display_name %}<button type="button" class="lab-button lab-secondary copy-control" data-copy="{{ resource.display_name }}" hidden>Copy name</button>{% endif %}<p class="muted-copy">{{ {'S3':'S3 bucket','EC2':'EC2 instance','IAMUser':'IAM user','IAMRole':'IAM role','VPC':'VPC','Subnet':'Subnet','SecurityGroup':'Security group','RouteTable':'Route table','CloudWatchAlarm':'CloudWatch alarm'}.get(resource.kind,resource.kind) }} · Open the resource to investigate</p>{% if resource.resource_id != resource.display_name %}<p class="muted-copy">Resource ID: <code class="wrap-text">{{ resource.resource_id }}</code> <button type="button" class="lab-button lab-secondary copy-control" data-copy="{{ resource.resource_id }}" hidden>Copy ID</button></p>{% endif %}</div></div>{% endfor %}
+    {% for label, value in requirements %}<p class="wrap-text"><strong>{{ label }}:</strong> {{ value }}</p>{% endfor %}
+  {% else %}<p>Training resources will be prepared when you select Start investigation. No resources have been changed for this assignment yet.</p>{% endif %}
+</section>
+{% endif %}
+{% if guidance is defined and guidance is not none %}
+<section id="troubleshooting-hints" class="panel page-panel">
+  <details class="hint-disclosure" {% if guidance.count %}open{% endif %}>
+    <summary><strong>Optional troubleshooting hints</strong> <span class="count">{{ guidance.count }} of {{ guidance.total }} revealed</span></summary>
+    <p class="muted-copy">Try investigating on your own first. Hints are optional; revealing one does not affect resolution validation or completion. Save any investigation notes before revealing another hint. For legacy resources, expand Technical name to match the original names and ARNs in these hints.</p>
+    {% for hint in guidance.hints %}
+    <div class="hint-tier">
+      <h3>Hint {{ loop.index }} — {{ hint.title }}</h3>
+      <ol>{% for step in hint.steps %}<li class="wrap-text">{{ step|hint_names }}</li>{% endfor %}</ol>
+    </div>
+    {% endfor %}
+    {% if guidance.count < guidance.total %}
+    <form method="post" action="{{ lab_url('update_ticket', ticket_id=ticket.id) }}">
+      {{ update_token('reveal_hint') }}
+      <input type="hidden" name="expected_count" value="{{ guidance.count }}">
+      <button class="lab-button lab-secondary">Reveal next hint</button>
+    </form>
+    {% else %}<p class="muted-copy">All three hints revealed. Repair the incident through the existing service controls, then check resolution.</p>{% endif %}
+  </details>
+</section>
+{% endif %}
+<section id="investigation-resolution" class="panel page-panel"><h2>Investigation and resolution</h2>
+      {% if ticket.started_at %}<p class="muted-copy">Started: {{ ticket.started_at|pacific_time }}</p>{% endif %}
+      {% if ticket.completed_at %}<p class="muted-copy">Completed: {{ ticket.completed_at|pacific_time }}</p>{% endif %}
+      {% if ticket.status == 'open' and ticket.assigned_at %}
+      <form method="post" class="lab-form" action="{{ lab_url('update_ticket', ticket_id=ticket.id) }}">
+        {{ update_token('start') }}<button class="lab-button">Start investigation</button>
+      </form>
+      {% elif ticket.status == 'in_progress' and ticket.assigned_at %}
+      <form method="post" class="lab-form" action="{{ lab_url('update_ticket', ticket_id=ticket.id) }}">
+        {{ update_token('save_notes') }}
+        <label>Investigation notes<textarea name="notes" maxlength="8000" rows="5">{{ ticket.investigation_notes or '' }}</textarea></label>
+        <button class="lab-button">Save investigation notes</button>
+      </form>
+      {% if incident %}
+      <section class="validation-panel" aria-label="Resolution validation">
+        <h3>Resolution validation</h3>
+        <p class="muted-copy">Check the current infrastructure without changing resources. Every required check must pass. Completion always checks again.</p>
+        {% if validation %}{{ validation_results(validation) }}{% endif %}
+      </section>
+      {% endif %}
+      <form method="post" class="lab-form" action="{{ lab_url('update_ticket', ticket_id=ticket.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="actor" value="{{ actor }}">
+        <label>Resolution summary<textarea name="resolution" required maxlength="4000" rows="4">{{ resolution_draft }}</textarea></label>
+        {% if incident %}
+          <button class="lab-button" name="action" value="validate" formnovalidate>Check resolution</button>
+          <p class="muted-copy">Save investigation notes first. Complete ticket rechecks the live incident and saves a permanent verification record only if all checks pass.</p>
+          <button class="lab-button" name="action" value="complete" data-confirm="Complete this ticket? Verification and resolution will become read-only.">Complete ticket</button>
+        {% else %}
+          <input type="hidden" name="action" value="complete">
+          <p class="muted-copy">Save your investigation notes first. Completion records your resolution; it does not automatically validate the infrastructure or allow reopening.</p>
+          <button class="lab-button" data-confirm="Complete this ticket? The investigation and resolution will become read-only.">Complete ticket</button>
+        {% endif %}
+      </form>
+      {% else %}
+      {% if validation and validation.recorded %}
+      <h3>Verified resolution</h3>
+      <p class="muted-copy">Historical verification saved at completion; later resource changes do not alter this record.</p>
+      {{ validation_results(validation) }}
+      {% endif %}
+      {% if ticket.investigation_notes %}<p><strong>Investigation notes</strong></p><pre class="object-content">{{ ticket.investigation_notes }}</pre>{% endif %}
+      {% if ticket.resolution %}<p><strong>Resolution summary</strong></p><pre class="object-content">{{ ticket.resolution }}</pre>{% endif %}
+      {% if not ticket.assigned_at %}<p class="muted-copy">Legacy record — read-only.</p>{% elif ticket.status == 'resolved' %}<p class="muted-copy">Completed training record — read-only.</p>{% endif %}
+      {% endif %}
+
+</section>
+{% endblock %}

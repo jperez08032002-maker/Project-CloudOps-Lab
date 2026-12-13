@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Access Denied{% endblock %}
+{% block content %}
+<p class="eyebrow">IAM / AUTHORIZATION</p>
+<h1>Access Denied</h1>
+<section class="panel page-panel"><p class="lab-error" role="alert">{{ error }}</p>
+<p>The requested operation was not performed. Review your identity's policies, group memberships and matching resource ARN.</p>
+<a class="lab-button" href="{{ lab_url('storage') }}">Return to S3</a>
+<a class="lab-button" href="{{ lab_url('resources') }}">Return to Cloud resources</a>
+<a class="lab-button" href="{{ url_for('dashboard', env=environment, actor='lab-admin') }}">Return to lab-admin</a>
+</section>
+{% endblock %}

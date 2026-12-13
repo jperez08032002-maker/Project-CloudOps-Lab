@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Monitoring{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% macro token(action) %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="actor" value="{{ actor }}"><input type="hidden" name="action" value="{{ action }}">{% endmacro %}
+{% macro chooser(items, running_only=false) %}<select name="instance_id" required data-search-select="instances">{% for vm in items if (vm.state == 'running' if running_only else vm.state != 'terminated') %}<option value="{{ vm.id }}">{{ vm.name|resource_label }} · {{ vm.id }}</option>{% endfor %}</select>{% endmacro %}
+<p class="eyebrow">OBSERVABILITY / {{ environments[environment] }}</p><h1>Monitoring</h1>
+<p class="subheading">Local simulation only. Times are Pacific (PST/PDT), or explicitly labeled UTC if Pacific time data is unavailable.</p>
+<nav class="network-jump" aria-label="Monitoring services">
+{% if watch_allowed %}<a class="nav-link {% if view == 'cloudwatch' %}active{% endif %}" href="{{ lab_url('monitoring',view='cloudwatch') }}">CloudWatch</a>{% endif %}
+{% if trail_allowed %}<a class="nav-link {% if view == 'cloudtrail' %}active{% endif %}" href="{{ lab_url('monitoring',view='cloudtrail') }}">CloudTrail</a>{% endif %}
+</nav>
+{% if error %}<p class="lab-error" role="alert">{{ error }}</p>{% endif %}
+{% if view == 'cloudwatch' %}
+<nav class="network-jump" aria-label="CloudWatch sections"><a href="#metrics">EC2 metrics</a><a href="#alarms">CPU alarms</a><a href="#application-logs">Application logs</a>{% if actor == 'lab-admin' and permits('cloudwatch:PutMetricData') %}<a href="#training-controls">Training controls</a>{% endif %}</nav>
+<section id="metrics" class="panel page-panel"><h2>CloudWatch — EC2 metrics</h2>
+<p>CPU samples are simulated, not measured. The last 12 recorded samples are shown in recording order. No background collection runs.</p>
+{% for vm in instances %}
+<div class="network-resource">
+<div class="panel-heading"><h3>{{ vm.name|resource_label }}</h3>{{ technical_name(vm.name) }}<span class="status">{{ vm.state }}</span></div>
+<p class="muted-copy">{{ vm.id }}</p>
+<p>Current CPU utilization: <strong>{% if vm.current_cpu is not none %}{{ vm.current_cpu }}%{% else %}No current data{% endif %}</strong></p>
+<p>System status check: <strong>{{ vm.system_check }}</strong> · Instance status check: <strong>{{ vm.instance_check }}</strong></p>
+{% if vm.samples %}
+<figure class="metric-figure"><figcaption>CPU history (%) — oldest to newest</figcaption>
+<div class="metric-bars">{% for sample in vm.samples %}<div class="metric-column" title="{{ sample.created_at|pacific_time }}: {{ sample.cpu }}%"><span>{{ sample.cpu }}%</span><div class="metric-bar-track"><div class="metric-bar" style="height:{{ sample.cpu }}%"></div></div></div>{% endfor %}</div>
+<details><summary>Sample timestamps</summary>{% for sample in vm.samples|reverse %}<p>{{ sample.created_at|pacific_time }} · {{ sample.cpu }}%</p>{% endfor %}</details>
+</figure>
+{% else %}<p class="muted-copy">No historical samples.</p>{% endif %}
+</div>
+{% else %}<div class="empty-state"><h3>No EC2 instances yet</h3><p>Launch an instance in Cloud resources to begin.</p></div>{% endfor %}
+<details><summary>Optional learning guide</summary><p>CPU utilization measures processor load. High CPU is a symptom, not a diagnosis. Review the logs and status checks before deciding on remediation. Stopped, rebooted or newly launched instances need a new sample for the alarm to evaluate current data.</p></details>
+</section>
+<section id="alarms" class="panel page-panel"><h2>CPU alarms</h2><p>Single-sample training model: ALARM at or above threshold, OK below it, INSUFFICIENT_DATA when no current sample is available.</p>
+{% for alarm in alarms %}
+<div id="resource-{{ alarm.name }}" class="network-resource resource-target"><div class="panel-heading"><h3>{{ alarm.name|resource_label }}</h3>{{ technical_name(alarm.name) }}<span class="status status-{{ 'degraded' if alarm.state == 'ALARM' else 'healthy' if alarm.state == 'OK' else 'offline' }}">{{ alarm.state }}</span></div>
+<p>{{ alarm.instance_name|resource_label }} · CPU utilization ≥ {{ alarm.threshold }}%</p>
+{% if permits('cloudwatch:PutMetricAlarm') and instances|selectattr('state','ne','terminated')|list %}
+<details><summary>Edit alarm</summary><form class="lab-form" method="post" action="{{ lab_url('monitoring',view='cloudwatch') }}">{{ token('alarm') }}<input type="hidden" name="name" value="{{ alarm.name }}"><label>EC2 instance<select name="instance_id" required data-search-select="instances">{% for vm in instances if vm.state != 'terminated' %}<option value="{{ vm.id }}" {% if vm.id == alarm.instance_id %}selected{% endif %}>{{ vm.name|resource_label }} · {{ vm.id }}</option>{% endfor %}</select></label><label>CPU threshold (%)<input type="number" min="1" max="100" step="1" name="threshold" value="{{ alarm.threshold }}" required></label><button class="lab-button">Save alarm</button></form></details>
+{% endif %}
+{% if permits('cloudwatch:DeleteAlarms') %}<form method="post" class="lab-form" action="{{ lab_url('monitoring',view='cloudwatch') }}">{{ token('delete_alarm') }}<input type="hidden" name="name" value="{{ alarm.name }}"><button class="lab-button lab-danger" data-confirm="Delete this CPU alarm?">Delete alarm</button></form>{% endif %}
+</div>
+{% else %}<p>No alarms configured.</p>{% endfor %}
+{% if permits('cloudwatch:PutMetricAlarm') and instances|selectattr('state','ne','terminated')|list %}
+<details><summary>Create CPU alarm</summary><form class="lab-form" method="post" action="{{ lab_url('monitoring',view='cloudwatch') }}">{{ token('alarm') }}
+<label>Alarm name<input name="name" maxlength="80" required></label><label>EC2 instance{{ chooser(instances) }}</label><label>CPU threshold (%)<input type="number" name="threshold" min="1" max="100" step="1" value="80" required></label><button class="lab-button">Save alarm</button></form></details>{% endif %}
+</section>
+<section id="application-logs" class="panel page-panel"><div class="panel-heading"><h2>Application logs</h2><span class="count">{{ logs|length }} events</span></div><p>Simulated application messages from CPU samples, newest first; high CPU samples generate a demo ERROR message.</p>
+<details class="log-disclosure"><summary>Show / hide application logs</summary>
+{% for log in logs %}<div class="inventory-row"><div><strong>{{ log.instance_name|resource_label }} · {{ log.message }}</strong><p class="muted-copy">{{ log.created_at|pacific_time }}</p></div><span class="status status-{{ 'degraded' if log.level == 'ERROR' else 'healthy' }}">{{ log.level }}</span></div>{% else %}<p>No application logs recorded.</p>{% endfor %}
+</details></section>
+{% if actor == 'lab-admin' and permits('cloudwatch:PutMetricData') %}
+<section id="training-controls" class="panel page-panel"><h2>Training controls — synthetic metrics</h2><p>Simulate a workload reading as the training manager; no real process or CPU load is generated.</p>
+{% if instances|selectattr('state','equalto','running')|list %}
+<form method="post" class="lab-form" action="{{ lab_url('monitoring',view='cloudwatch') }}">{{ token('sample') }}<label>EC2 instance{{ chooser(instances,true) }}</label><label>CPU utilization (%)<input type="number" name="cpu" min="0" max="100" step="1" required></label><button class="lab-button">Record CPU sample</button></form>
+{% else %}<p>Start or launch an instance to record a sample.</p>{% endif %}
+</section>{% endif %}
+{% else %}
+<nav class="network-jump" aria-label="CloudTrail sections"><a href="#authorization">Authorization history</a><a href="#event-log">Event log</a></nav>
+<section id="authorization" class="panel page-panel"><div class="panel-heading"><h2>CloudTrail — Authorization history</h2><span class="count">{{ audit|length }} matching events</span></div><p>Recorded IAM decisions, not proof an operation completed. ALLOW means the permission check passed; a later validation may still fail. Newest first; up to 100 matching entries.</p>
+<form method="get" class="lab-form" action="{{ url_for('monitoring') }}"><input type="hidden" name="env" value="{{ environment }}"><input type="hidden" name="actor" value="{{ actor }}"><input type="hidden" name="view" value="cloudtrail">
+<label>Service<select name="service">{% for code in ['','s3','iam','ec2','cloudwatch','logs','cloudtrail'] %}<option value="{{ code }}" {% if filters.service == code %}selected{% endif %}>{{ code or 'All services' }}</option>{% endfor %}</select></label>
+<label>Identity<input name="identity" value="{{ filters.identity }}" maxlength="64" placeholder="app-developer"></label>
+<label>Authorization result<select name="result">{% for code in ['','allow','implicit deny','explicit deny'] %}<option value="{{ code }}" {% if filters.result == code %}selected{% endif %}>{{ code|upper if code else 'All results' }}</option>{% endfor %}</select></label>
+<button class="lab-button">Apply filters</button><a href="{{ lab_url('monitoring',view='cloudtrail') }}">Clear filters</a></form>
+<details class="log-disclosure" {% if filters.service or filters.identity or filters.result %}open{% endif %}><summary>Show / hide authorization events</summary>
+{% for event in audit %}<div class="inventory-row"><div><strong>{{ event.action }}</strong><dl class="event-details"><dt>Identity</dt><dd>{{ event.actor|resource_label }}{{ technical_name(event.actor) }}</dd><dt>Resource</dt><dd><code>{{ event.resource }}</code></dd><dt>Time</dt><dd>{{ event.created_at|pacific_time }}</dd></dl></div><span class="status status-{{ 'healthy' if event.decision == 'allow' else 'degraded' }}">{{ event.decision|upper }}</span></div>{% else %}<p>No matching authorization events.</p>{% endfor %}
+</details>
+<details><summary>Optional learning guide</summary><p>CloudTrail-style history answers who attempted which action, and on which resource. An asterisk identifies the wildcard scope of an action. The separate Event log shows recorded resource activity. This limited local history is not AWS CloudTrail, not immutable, and does not capture every read.</p></details>
+</section>
+<section id="event-log" class="panel page-panel"><div class="panel-heading"><h2>Event log</h2><span class="count">{{ events|length }} events</span></div>
+<p class="muted-copy">Unfiltered recent events and resource activity (newest first). The filters above apply only to Authorization history.</p>
+<details class="log-disclosure"><summary>Show / hide event log</summary>
+{% for event in events %}<div class="inventory-row"><div><strong>{{ event.message }}</strong><p class="event-date">{{ event.created_at|pacific_time }}</p></div><span class="status status-{{ 'offline' if event.severity == 'error' else 'degraded' if event.severity == 'warning' else 'healthy' }}">{{ event.severity }}</span></div>
+{% else %}<div class="empty-state"><span>⌁</span><h3>No events recorded</h3><p>Resource operations appear here as you work.</p></div>{% endfor %}
+</details></section>
+{% endif %}
+{% endblock %}

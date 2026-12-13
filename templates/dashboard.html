@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+<p class="eyebrow">OPERATIONS OVERVIEW</p>
+<h1>Welcome, {{ learner_name }}.</h1>
+<p class="subheading">Your cloud operations workspace is ready to grow.</p>
+<section class="welcome">
+  <div><p class="eyebrow">SHIFT BRIEFING / PT</p><h2>S3, IAM, EC2, VPC, CloudWatch and CloudTrail training are online.</h2><p>You are working in the {{ environments[environment] }} environment. Explore storage, compute and networking operations and monitor your changes.</p><a class="briefing-launch" href="{{ lab_url('resources') }}">Explore resources <span>→</span></a></div>
+  <div class="welcome-mark" aria-hidden="true">CO<span>✦</span></div>
+</section>
+<section class="stats-grid" aria-label="Lab statistics">
+  <article class="stat-card"><span>Cloud resources</span><strong>{{ stats.resources }}</strong><small>Simulated inventory</small></article>
+  <article class="stat-card"><span>Open tickets</span><strong>{{ stats.open }}</strong><small>Awaiting resolution</small></article>
+  <article class="stat-card"><span>Resolved tickets</span><strong>{{ stats.resolved }}</strong><small>Recorded resolutions</small></article>
+  <article class="stat-card"><span>AWS charges</span><strong class="safe">$0</strong><small>No AWS connections</small></article>
+</section>
+<div class="overview-grid">
+  <article class="panel"><div class="panel-heading"><h2>Resource inventory</h2><a class="nav-link" href="{{ lab_url('resources', view='inventory') }}">View all →</a></div>
+    {% for resource in resources %}<div class="inventory-row"><div><strong>{{ resource.name|resource_label }}</strong>{{ technical_name(resource.name) }}</div><span class="status status-{{ resource.status }}">{{ resource.status }}</span></div>
+    {% else %}<div class="empty-state"><span>◇</span><h3>No resources yet</h3><p>Create an S3 bucket to begin.</p></div>{% endfor %}
+  </article>
+  <article class="panel"><div class="panel-heading"><h2>Ticket queue</h2><a class="nav-link" href="{{ lab_url('ticket_queue') }}">View all →</a></div>
+    {% for ticket in tickets %}<div class="inventory-row"><strong><a href="{{ lab_url('ticket_detail', ticket_id=ticket.id) }}">{{ ticket.display_id }} · {{ ticket.title }}</a></strong><span class="status">{{ ticket_status_labels[ticket.status] }}</span></div>
+    {% else %}<div class="empty-state"><span>▤</span><h3>No assigned tickets</h3><p>Assign a training ticket or sync the private inbox to begin.</p></div>{% endfor %}
+  </article>
+</div>
+<section class="panel roadmap-panel"><div class="panel-heading"><h2>Development roadmap</h2><span class="status current">V{{ version }}</span></div>
+<div class="roadmap"><div><span class="phase">COMPLETE</span><strong>V0.1 · Foundation</strong><small>Local portal, persistence and provider interface</small></div><div><span class="phase">COMPLETE</span><strong>V0.2 · Cloud resources</strong><small>Simulated service operations</small></div><div><span class="phase">COMPLETE</span><strong>V0.3 · Tickets</strong><small>Assignments and investigation</small></div><div><span class="phase">COMPLETE</span><strong>V0.4 · Troubleshooting</strong><small>Faults, logs and validation</small></div><div><span class="phase">COMPLETE</span><strong>V0.9 · Interface refinement</strong><small>Usability, naming and project documentation</small></div><div><span class="phase">COMPLETE</span><strong>V1.0 · Stable training release</strong><small>Final stabilization and learner personalization</small></div><div><span class="phase">PLANNED</span><strong>V2.0 · Console modernization</strong><small>Expanded service simulations and interface design; scope pending approval</small></div></div>
+</section>
+{% endblock %}

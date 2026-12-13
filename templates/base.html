@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Overview{% endblock %} | Project CloudOps</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='v0.9-stage-e') }}">
+<script src="{{ url_for('static', filename='ui.js', v='v0.9-stage-e') }}" defer></script>
+</head>
+<body>
+{% from "technical_name.html" import technical_name %}
+<main class="shell">
+<header class="topbar">
+  <a class="brand" href="{{ lab_url('dashboard') }}"><span class="brand-symbol" aria-hidden="true">◈</span><span><strong>Project CloudOps</strong><small>ENGINEERING TRAINING LAB</small></span></a>
+  <span class="local-pill"><span class="pulse"></span>Local simulation only</span>
+</header>
+<div class="workspace">
+<aside class="sidebar">
+  <p class="eyebrow">WORKSPACE</p>
+  <nav aria-label="Main navigation">
+  {% for route, label, icon in [('dashboard','Overview','◉'),('resources','Cloud resources','◇'),('iam_page','IAM','♙'),('ticket_queue','Ticket queue','▤'),('monitoring','Monitoring','⌁'),('progress','Training progress','↗'),('settings','Settings','⚙'),('about','About','ⓘ')] %}
+    <a class="nav-link {% if active == route %}active{% endif %}" {% if active == route %}aria-current="page"{% endif %} href="{{ lab_url(route) }}"><span aria-hidden="true">{{ icon }}</span>{{ label }}</a>
+  {% endfor %}
+  </nav>
+  <div class="sidebar-note"><p class="eyebrow">YOUR ENVIRONMENT</p><strong>{{ environments[environment] }} · local</strong><p>All infrastructure is fictional. No AWS account or credentials needed.</p></div>
+</aside>
+<div class="main-content">
+<section class="panel identity-panel">
+<p class="eyebrow">ENVIRONMENT / IDENTITY</p><div class="environment-switch">{% for key, label in environments.items() %}<a class="nav-link {% if key == environment %}active{% endif %}" href="{{ url_for('dashboard', env=key) }}" {% if key == environment %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
+  <form class="identity-form" method="get" action="{{ url_for('dashboard') }}">
+    <input type="hidden" name="env" value="{{ environment }}">
+    <label>Simulated identity
+      <select name="actor" data-search-select="simulated identities"><option value="lab-admin" {% if actor == "lab-admin" %}selected{% endif %}>lab-admin (training recovery)</option>
+      {% for identity in actors %}<option value="{{ identity.name }}" {% if identity.name == actor %}selected{% endif %}>{{ identity.name|resource_label }} ({{ identity.kind }})</option>{% endfor %}</select>
+    </label>
+    <button class="lab-button">Switch identity</button>
+  </form>
+  <p class="muted-copy">Active: <strong>{{ actor|resource_label }}</strong> · {{ environments[environment] }}. Simulated identity, not a real login. Environment changes return to lab-admin.</p>{{ technical_name(actor) }}
+</section>
+{% for category, message in get_flashed_messages(with_categories=true) %}
+{% if category == 'success' %}<div class="lab-success" role="status"><span aria-hidden="true">✓</span> {{ message }}</div>{% endif %}
+{% endfor %}
+{% block content %}{% endblock %}</div>
+</div>
+<footer><span>PROJECT CLOUDOPS · V{{ version }}</span><span>Offline-first · Independent training project · Not affiliated with AWS</span></footer>
+</main>
+</body>
+</html>

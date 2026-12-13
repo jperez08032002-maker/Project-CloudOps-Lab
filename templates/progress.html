@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Training progress{% endblock %}
+{% block content %}
+<p class="eyebrow">ENGINEER DEVELOPMENT / {{ environments[environment] }}</p>
+<h1>Training progress</h1>
+<p class="subheading">Track your local training records in {{ environments[environment] }}. Completed tickets reflect your recorded resolutions, not an automatic assessment of AWS skills.</p>
+{% set counts = progress.counts %}
+<section class="stats-grid" aria-label="Ticket progress totals">
+  <article class="stat-card"><span>Total tickets</span><strong>{{ counts.total }}</strong><small>All assignments</small></article>
+  <article class="stat-card"><span>Assigned</span><strong>{{ counts.assigned }}</strong><small>Not started</small></article>
+  <article class="stat-card"><span>In progress</span><strong>{{ counts.in_progress }}</strong><small>Active investigations</small></article>
+  <article class="stat-card"><span>Completed</span><strong>{{ counts.completed }}</strong><small>Recorded resolutions</small></article>
+</section>
+<section class="panel page-panel">
+  <div class="panel-heading"><h2>Completion progress</h2><span class="count">{{ counts.completion_percent }}%</span></div>
+  <p>{{ counts.completed }} of {{ counts.total }} tickets completed.</p>
+  {% if counts.total %}
+    <progress value="{{ counts.completed }}" max="{{ counts.total }}" aria-label="Completed tickets" style="width:100%;accent-color:#ff9d3c"></progress>
+  {% else %}
+    <p class="muted-copy">No tickets assigned yet.</p>
+  {% endif %}
+  <p class="muted-copy">{{ counts.with_notes }} ticket{{ '' if counts.with_notes == 1 else 's' }} with saved investigation notes.</p>
+  <a href="{{ lab_url('ticket_queue') }}">Open Ticket queue</a>
+</section>
+{% for heading, groups in [('Progress by service', progress.services), ('Progress by difficulty', progress.difficulties)] %}
+<section class="panel page-panel">
+  <h2>{{ heading }}</h2>
+  {% for group in groups %}
+    <div class="inventory-row">
+      <strong>{{ group.label }}</strong>
+      <span class="status">{{ group.completed }} of {{ group.total }} completed</span>
+    </div>
+  {% else %}
+    <p class="muted-copy">No training records yet.</p>
+  {% endfor %}
+</section>
+{% endfor %}
+<section class="panel page-panel">
+  <div class="panel-heading"><h2>Training records</h2><span class="count">{{ counts.total }} tickets</span></div>
+  <p class="muted-copy">Most recent assignment, start or completion first. Expand timestamps or saved notes when needed. Select the ticket title for the full assignment and workflow.</p>
+  {% for ticket in progress.records %}
+    <div class="inventory-row training-record">
+      <div class="wrap-text">
+        <strong><a href="{{ lab_url('ticket_detail', ticket_id=ticket.id) }}">{{ ticket.display_id }} · {{ ticket.title }}</a></strong>
+        <p class="muted-copy training-meta">{{ ticket.service or 'Uncategorized' }} · {{ ticket.difficulty or 'Not recorded' }} · {{ ticket.priority|title }} priority</p>
+        <details class="training-timestamps">
+          <summary>View timestamps</summary>
+          <p class="muted-copy">Assigned: {{ ticket.assigned_at|pacific_time if ticket.assigned_at else 'Not recorded' }}<br>
+          Started: {{ ticket.started_at|pacific_time if ticket.started_at else 'Not recorded' }}<br>
+          Completed: {{ ticket.completed_at|pacific_time if ticket.completed_at else 'Not recorded' }}</p>
+        </details>
+        {% if ticket.investigation_notes or ticket.resolution %}
+          <details class="training-notes">
+            <summary>View saved notes and resolution</summary>
+            {% if ticket.investigation_notes %}<p><strong>Investigation notes</strong></p><pre class="object-content">{{ ticket.investigation_notes }}</pre>{% else %}<p class="muted-copy">No investigation notes recorded.</p>{% endif %}
+            {% if ticket.resolution %}<p><strong>Resolution summary</strong></p><pre class="object-content">{{ ticket.resolution }}</pre>{% endif %}
+          </details>
+        {% endif %}
+      </div>
+      <span class="status {% if ticket.status == 'resolved' %}status-healthy{% endif %}">{{ ticket_status_labels[ticket.status] }}</span>
+    </div>
+  {% else %}
+    <div class="empty-state"><span>↗</span><h3>Your learning journey starts here</h3><p>New assignments and recorded resolutions will appear here.</p><a href="{{ lab_url('ticket_queue') }}">Open Ticket queue</a></div>
+  {% endfor %}
+</section>
+{% endblock %}

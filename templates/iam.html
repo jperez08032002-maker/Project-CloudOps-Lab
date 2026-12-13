@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}IAM{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="actor" value="{{ actor }}">{% endmacro %}
+<p class="eyebrow">IDENTITY AND ACCESS MANAGEMENT / {{ environments[environment] }}</p>
+<h1>IAM</h1><p class="subheading">Manage simulated identities and identity-based policies. No real AWS credentials or requests.</p>
+{% if error %}<p role="alert" class="lab-error">{{ error }}</p>{% endif %}
+<details class="panel page-panel"><summary>Optional learning guide: IAM policy evaluation</summary>
+<p>Users inherit group policies. Roles have their own attached permissions and can be selected through the training switcher (not real STS). Matching explicit Deny overrides Allow; no matching Allow means implicit deny.</p>
+<p>Use bucket ARN <code>arn:aws:s3:::bucket-name</code> for bucket operations and <code>arn:aws:s3:::bucket-name/*</code> for object operations. ListAllMyBuckets uses <code>*</code>. IAM management in this combined module uses <code>*</code>. EC2 instance operations use the instance ARN shown on the details page; DescribeInstances and RunInstances use <code>*</code> in this lab. Conditions, trust policies, resource policies, session policies and permissions boundaries are not implemented.</p>
+</details>
+<nav class="network-jump" aria-label="Page sections"><a href="#identities">Identities</a><a href="#visual-policy">Create visual policy</a><a href="#json-policy">Create JSON policy</a><a href="#attachments">Policy attachments</a><a href="#memberships">Group membership</a><a href="#policies">Policies</a></nav>
+<details id="identities" class="panel page-panel iam-section"{% if failed_action in ("create_identity", "delete_identity") %} open{% endif %}><summary><strong>Identities</strong> <span class="count">{{ identities|length }}</span></summary>
+<details class="iam-create-identity"{% if failed_action == "create_identity" %} open{% endif %}>
+<summary><strong>Create identity</strong></summary>
+<form class="lab-form" method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="create_identity">
+<label>Name<input name="name" required maxlength="64" placeholder="training-developer"></label>
+<label>Identity type<select name="kind"><option>user</option><option>group</option><option>role</option></select></label>
+<button class="lab-button">Create identity</button></form>
+</details>
+<h3 class="iam-inventory-title">Existing identities</h3>
+<div class="iam-identity-list">
+{% for kind, heading in [('user', 'Users'), ('group', 'Groups'), ('role', 'Roles')] %}
+{% set members = identities|selectattr('kind', 'equalto', kind)|list %}
+<details class="iam-identity-group"{% if failed_action == "delete_identity" and failed_name in members|map(attribute="name")|list %} open{% endif %}>
+<summary><strong>{{ heading }}</strong> <span class="count">{{ members|length }}</span></summary>
+{% if members %}
+<div class="iam-table-scroll" tabindex="0" role="region" aria-label="{{ heading }} inventory">
+<table class="iam-identity-table">
+<thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Actions</th></tr></thead>
+<tbody>
+{% for i in members %}
+<tr id="resource-{{ i.name }}" class="resource-target"><th scope="row">{{ i.name|resource_label }}{{ technical_name(i.name) }}</th><td><span class="iam-type iam-type-{{ i.kind }}">{{ i.kind|title }}</span></td><td><form method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="delete_identity"><input type="hidden" name="name" value="{{ i.name }}"><button class="lab-button lab-danger" data-confirm="Delete this simulated IAM identity?" aria-label="Delete identity {{ i.name }}">Delete identity</button></form></td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}<p class="muted-copy iam-group-empty">No {{ heading|lower }} yet.</p>{% endif %}
+</details>
+{% endfor %}
+</div>
+</details>
+<details id="visual-policy" class="panel page-panel iam-section"{% if failed_action == "visual_policy" %} open{% endif %}><summary><strong>Create policy — visual builder</strong></summary>
+<p class="muted-copy">Create a policy, then attach it to the intended identity using Policy attachments.</p>
+{% if failed_action == "visual_policy" %}<p class="lab-error">Policy not saved. {{ error }} Your draft is retained below.</p>{% endif %}
+<form class="lab-form" method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="visual_policy">
+<label>Policy name<input name="name" required maxlength="64" value="{{ draft.get('name', '') if failed_action == 'visual_policy' else '' }}"></label>
+<label>Effect<select name="effect"><option {% if failed_action == "visual_policy" and draft.get("effect") == "Allow" %}selected{% endif %}>Allow</option><option {% if failed_action == "visual_policy" and draft.get("effect") == "Deny" %}selected{% endif %}>Deny</option></select></label>
+<details class="action-picker" data-action-picker{% if failed_action == "visual_policy" %} open{% endif %}>
+<summary><span>Actions — Select actions</span><span class="count" data-action-count aria-live="polite">0 selected</span></summary>
+<div class="action-picker-body">
+<p class="muted-copy">Check each action you want. Collapse this section when you are finished; selections are retained.</p>
+<label data-action-search-wrap hidden>Search actions<input type="search" data-action-search placeholder="e.g. s3:PutObject"></label>
+<div class="action-picker-list" role="group" aria-label="Available actions">
+{% for action in (actions|list + ['s3:*','iam:*','ec2:*','cloudwatch:*','cloudtrail:*','logs:*','*']) %}
+<label class="lab-check action-option" data-action-option><input type="checkbox" name="actions" value="{{ action }}"{% if failed_action == "visual_policy" and action in draft.getlist("actions") %} checked{% endif %}><span>{{ action }}</span></label>
+{% endfor %}
+</div>
+<p class="muted-copy" data-action-empty hidden>No matching actions.</p>
+</div>
+</details>
+<p class="lab-error" data-action-error role="alert" hidden>Select at least one action.</p>
+<fieldset class="arn-helper" data-arn-helper hidden>
+<legend>Resource ARN helper (optional)</legend>
+<p class="muted-copy">Choose a service, resource and scope. This does not grant access or create a policy.</p>
+<label>1. Select service<select data-arn-service><option value="">Select a service…</option><option value="S3">S3 — Object storage</option><option value="EC2">EC2 — Instances</option><option value="IAM">IAM — Roles</option><option value="all">All resources (*) — broad scope</option></select></label>
+<div data-arn-resource-wrap hidden>
+<label>2. Select resource<select data-arn-choice><option value="">Select a resource…</option>{% for choice in arn_options if choice.service != 'all' %}<option value="{{ choice.arn }}" data-kind="{{ choice.kind }}" data-service="{{ choice.service }}">{{ choice.label }}</option>{% endfor %}</select></label>
+<p class="muted-copy" data-arn-count aria-live="polite"></p>
+</div>
+<label data-arn-scope-wrap hidden>3. Resource scope<select data-arn-scope><option value="">Choose scope…</option><option value="bucket">Bucket only</option><option value="all">All objects</option><option value="object">Specific object or prefix</option></select></label>
+<label data-arn-key-wrap hidden>Object key or prefix pattern<input data-arn-key maxlength="1024" placeholder="logs/example.txt or logs/*"></label>
+<p class="muted-copy" data-arn-broad hidden>Broad scope (*) applies to all resources. Use only when the intended action requires it.</p>
+<div class="arn-preview-panel">
+<p class="arn-preview-label">ARN preview</p>
+<output class="wrap-text" data-arn-preview aria-live="polite">Choose a service</output>
+<div class="inline-actions"><button type="button" class="lab-button" data-arn-use disabled>Insert ARN</button><button type="button" class="lab-button lab-secondary" data-arn-copy disabled>Copy ARN</button><span class="muted-copy" data-arn-copy-status role="status"></span></div>
+<p class="muted-copy">Insert ARN places this preview into the Resource ARN field below.</p>
+</div>
+<p class="muted-copy">ListAllMyBuckets, DescribeInstances, RunInstances, VPC and monitoring operations use * in this simulator. ListBucket uses a bucket ARN; object actions use an object ARN. Choose the narrowest scope that fits your action.</p>
+</fieldset>
+<label>Resource ARN<input name="resource" required maxlength="1200" placeholder="arn:aws:s3:::my-bucket/*" value="{{ draft.get('resource', '') if failed_action == 'visual_policy' else '' }}"></label>
+<p class="muted-copy">You can always enter or edit the ARN manually. Use separate statements in the JSON editor when actions need different resource scopes.</p>
+<button class="lab-button">Create visual policy</button></form>
+</details>
+<details id="json-policy" class="panel page-panel iam-section"{% if failed_action == "create_policy" %} open{% endif %}><summary><strong>Create policy — JSON editor</strong></summary>
+<p class="muted-copy">Create a policy with one or more statements. Attach it separately after creation.</p>
+{% if failed_action == "create_policy" %}<p class="lab-error">Policy not saved. {{ error }} Your draft is retained below.</p>{% endif %}
+<form class="lab-form" method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="create_policy">
+<label>Policy name<input name="name" required maxlength="64" value="{{ draft.get('name', '') if failed_action == 'create_policy' else '' }}"></label>
+<label>Policy JSON<textarea name="document" rows="12" required>{% if failed_action == "create_policy" %}{{ draft.get("document", "") }}{% else %}{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::my-bucket/*"
+    }
+  ]
+}{% endif %}</textarea></label>
+<button class="lab-button">Create JSON policy</button></form>
+</details>
+<details id="attachments" class="panel page-panel iam-section"{% if failed_action in ("attach", "detach") %} open{% endif %}><summary><strong>Policy attachments</strong> <span class="count">{{ attachments|length }}</span></summary>
+<form class="lab-form" method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="attach">
+<label>Identity<select name="identity" required data-search-select="identities">{% for i in identities %}<option value="{{ i.name }}"{% if failed_action == "attach" and draft.get("identity") == i.name %} selected{% endif %}>{{ i.name|resource_label }}</option>{% endfor %}</select></label>
+<label>Policy<select name="policy" required data-search-select="policies">{% for p in policies %}<option value="{{ p.name }}"{% if failed_action == "attach" and draft.get("policy") == p.name %} selected{% endif %}>{{ p.name|resource_label }}</option>{% endfor %}</select></label>
+<button class="lab-button" {% if not identities or not policies %}disabled{% endif %}>Attach policy</button></form>
+
+<h3>Current attachments</h3>
+{% for a in attachments %}<div class="inventory-row"><div>{{ a.identity|resource_label }} → {{ a.policy|resource_label }}{{ technical_name(a.identity) }}{{ technical_name(a.policy) }}</div><form method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="detach"><input type="hidden" name="identity" value="{{ a.identity }}"><input type="hidden" name="policy" value="{{ a.policy }}"><button class="lab-button lab-danger" data-confirm="Detach this policy? The identity permissions may change.">Detach</button></form></div>{% else %}<p>No attachments.</p>{% endfor %}
+</details>
+<details id="memberships" class="panel page-panel iam-section"{% if failed_action in ("join", "leave") %} open{% endif %}><summary><strong>Group membership</strong> <span class="count">{{ memberships|length }}</span></summary>
+<form class="lab-form" method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="join">
+<label>User<select name="user" required data-search-select="users">{% for i in identities if i.kind == "user" %}<option value="{{ i.name }}">{{ i.name|resource_label }}</option>{% endfor %}</select></label>
+<label>Group<select name="group" required data-search-select="groups">{% for i in identities if i.kind == "group" %}<option value="{{ i.name }}">{{ i.name|resource_label }}</option>{% endfor %}</select></label>
+<button class="lab-button">Add user to group</button></form>
+<h3>Current memberships</h3>
+{% for m in memberships %}<div class="inventory-row"><div>{{ m.user_name|resource_label }} → {{ m.group_name|resource_label }}{{ technical_name(m.user_name) }}{{ technical_name(m.group_name) }}</div><form method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="leave"><input type="hidden" name="user" value="{{ m.user_name }}"><input type="hidden" name="group" value="{{ m.group_name }}"><button class="lab-button lab-danger" data-confirm="Remove this user from the group? The user permissions may change.">Remove</button></form></div>{% else %}<p>No memberships.</p>{% endfor %}
+</details>
+<details id="policies" class="panel page-panel iam-section"{% if failed_action in ("update_policy", "delete_policy") %} open{% endif %}><summary><strong>Policies</strong> <span class="count">{{ policies|length }}</span></summary>
+{% for p in policies %}
+<details class="iam-policy"{% if failed_action in ("update_policy", "delete_policy") and failed_name == p.name %} open{% endif %}><summary>{{ p.name|resource_label }}</summary>{{ technical_name(p.name) }}<pre class="object-content">{{ p.document }}</pre>
+{% if failed_action == "update_policy" and failed_name == p.name %}<p class="lab-error">Policy not updated. {{ error }} Your draft is retained below.</p>{% endif %}
+<form class="lab-form" method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="update_policy"><input type="hidden" name="name" value="{{ p.name }}"><label>Edit JSON<textarea name="document" rows="12" required>{{ draft.get("document", "") if failed_action == "update_policy" and failed_name == p.name else p.document }}</textarea></label><button class="lab-button">Update existing policy</button></form><form method="post" action="{{ lab_url('iam_page') }}">{{ token() }}<input type="hidden" name="action" value="delete_policy"><input type="hidden" name="name" value="{{ p.name }}"><button class="lab-button lab-danger" data-confirm="Delete this unattached IAM policy?">Delete unattached policy</button></form></details>
+{% else %}<p>No policies yet.</p>{% endfor %}
+</details>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}S3 storage{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% from "ui_helpers.html" import inventory_filter %}
+<p class="eyebrow">STORAGE / {{ environments[environment] }}</p>
+<h1>S3 object storage</h1><p class="subheading">Local simulated general-purpose buckets.</p>
+{% if error %}<p class="lab-error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel page-panel">
+<h2>Create bucket</h2>
+<form class="lab-form" method="post" action="{{ lab_url('storage') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="actor" value="{{ actor }}">
+<label>Bucket name<input name="name" placeholder="my-training-bucket" required minlength="3" maxlength="63"></label>
+<label>Region<select name="region">{% for region in regions %}<option {% if region == "us-west-2" %}selected{% endif %}>{{ region }}</option>{% endfor %}</select></label>
+<button class="lab-button">Create bucket</button>
+</form>
+<details><summary>Optional learning guide</summary><p>A bucket is a container for objects. Choose a region and a unique name within this lab. New buckets start with server-side encryption configured, versioning disabled and public access blocked.</p></details>
+</section>
+<section class="panel page-panel" data-inventory-filter>
+<div class="panel-heading"><h2>Buckets</h2><span class="count">{{ buckets|length }} buckets</span></div>
+{{ inventory_filter("Search buckets") }}
+{% for bucket in buckets %}<div class="inventory-row" data-filter-row><div><strong><a href="{{ lab_url('bucket', bucket_id=bucket.id) }}">{{ bucket.name|resource_label }}</a></strong>{{ technical_name(bucket.name) }}<p class="muted-copy">{{ bucket.region if permits("s3:GetBucketLocation", "arn:aws:s3:::" ~ bucket.name) else "Region restricted" }}{% if permits("s3:GetEncryptionConfiguration", "arn:aws:s3:::" ~ bucket.name) %} · {{ bucket.configuration.encryption }}{% endif %}{% if permits("s3:GetBucketVersioning", "arn:aws:s3:::" ~ bucket.name) %} · Versioning {{ bucket.configuration.versioning }}{% endif %}</p></div>{% if permits('s3:GetBucketPublicAccessBlock', 'arn:aws:s3:::' ~ bucket.name) %}<span class="status">{{ 'Public access blocked' if bucket.configuration.block_public_access else 'Public block off' }}</span>{% endif %}</div>
+{% else %}<p>{{ "No buckets yet." if listed else "Access Denied: s3:ListAllMyBuckets" }}</p>{% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="subheading">Personalize this local training installation.</p>
+{% if error %}<p class="lab-error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel page-panel">
+  <h2>Learner profile</h2>
+  {% if actor == 'lab-admin' %}
+  <form method="post" class="lab-form" action="{{ lab_url('settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="actor" value="{{ actor }}">
+    <label>Learner display name<input name="display_name" value="{{ learner_name }}" maxlength="{{ name_limit }}" required autocomplete="off"></label>
+    <p class="muted-copy">Shared across Sandbox and Corporate. Applies to the Overview greeting and new ticket assignments, including synchronized tickets. Existing ticket assignees and simulated IAM identities remain unchanged.</p>
+    <button class="lab-button">Save learner name</button>
+  </form>
+  {% else %}
+  <p><strong>Learner display name:</strong> {{ learner_name }}</p>
+  <p class="muted-copy">Switch to lab-admin to edit the local learner name.</p>
+  {% endif %}
+</section>
+{% endblock %}

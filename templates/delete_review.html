@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Confirm deletion{% endblock %}
+{% block content %}
+<p class="eyebrow">S3 / {{ environments[environment] }}</p>
+<h1>Confirm deletion</h1>
+<p class="subheading">Review the exact target before making a change. Nothing has been deleted yet. This confirmation expires after five minutes and can only be used once.</p>
+<section class="panel page-panel instance-danger-zone">
+<h2>{{ review_title }}</h2>
+<p>{{ description }}</p>
+<dl class="event-details">
+<dt>Bucket</dt><dd>{{ bucket.name }}</dd>
+{% if target_field == 'key' %}<dt>Object key</dt><dd><code>{{ target }}</code></dd>{% endif %}
+{% if target_field == 'version_id' %}<dt>Version ID</dt><dd><code>{{ target }}</code></dd>{% endif %}
+{% if detail %}<dt>{{ detail[0] }}</dt><dd><code>{{ detail[1] }}</code></dd>{% endif %}
+<dt>Environment</dt><dd>{{ environments[environment] }}</dd>
+<dt>Identity</dt><dd>{{ actor }}</dd>
+</dl>
+<div class="instance-action-row">
+<a class="lab-button lab-secondary" href="{{ lab_url('bucket',bucket_id=bucket.id) }}">Cancel</a>
+<form method="post" action="{{ lab_url('bucket',bucket_id=bucket.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="actor" value="{{ actor }}">
+<input type="hidden" name="action" value="{{ delete_action }}">
+{% if target_field %}<input type="hidden" name="{{ target_field }}" value="{{ target }}">{% endif %}
+<input type="hidden" name="delete_confirmation" value="{{ delete_confirmation }}">
+<button class="lab-button lab-danger">Confirm deletion</button>
+</form>
+</div>
+</section>
+{% endblock %}

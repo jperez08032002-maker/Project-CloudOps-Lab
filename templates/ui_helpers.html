@@ -1,0 +1,9 @@
+{% macro inventory_filter(label, service=false) %}
+<div class="inventory-filter" data-filter-controls hidden>
+<label>{{ label }}<input type="search" data-filter-search placeholder="Search by name or ID"></label>
+{% if service %}<label>Service<select data-filter-service><option value="">All services</option><option>S3</option><option>EC2</option></select></label>{% endif %}
+<button type="button" class="lab-button lab-secondary" data-filter-clear>Clear search</button>
+<span class="muted-copy" data-filter-count aria-live="polite"></span>
+</div>
+<p class="muted-copy" data-filter-empty hidden>No matching resources.</p>
+{% endmacro %}

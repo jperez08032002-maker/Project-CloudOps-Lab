@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}EC2 instances{% endblock %}
+{% block content %}
+{% from "technical_name.html" import technical_name %}
+{% from "ui_helpers.html" import inventory_filter %}
+<p class="eyebrow">COMPUTE / {{ environments[environment] }}</p>
+<h1>EC2 instances</h1><p class="subheading">Simulated virtual servers. No real operating systems, network traffic or AWS charges.</p>
+{% if error %}<p role="alert" class="lab-error">{{ error }}</p>{% endif %}
+<section class="panel page-panel" data-inventory-filter><div class="panel-heading"><h2>Instance inventory</h2><span class="count">{{ instances|length }} instances</span></div>
+{{ inventory_filter("Search instances") }}
+{% for vm in instances %}<div class="inventory-row" data-filter-row><div><strong><a href="{{ lab_url('instance_page',instance_id=vm.id) }}">{{ vm.name|resource_label }}</a></strong>{{ technical_name(vm.name) }}<p class="muted-copy">{{ vm.id }} · {{ vm.instance_type }} · {{ vm.image }} · {{ vm.region }}</p></div><span class="status status-{{ vm.status }}">{{ vm.state }}</span></div>{% else %}<p>No instances yet.</p>{% endfor %}
+</section>
+<section class="panel page-panel"><h2>Launch an instance</h2>
+<form class="lab-form" method="post" action="{{ lab_url('ec2_page') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="actor" value="{{ actor }}">
+<label>Instance name<input name="name" maxlength="80" required placeholder="sandbox-test-01"></label>
+<label>Amazon Machine Image (AMI)<select name="image">{% for image in images %}<option>{{ image }}</option>{% endfor %}</select></label>
+<label>Instance type<select name="instance_type">{% for kind, spec in types.items() %}<option value="{{ kind }}">{{ kind }} — {{ spec[0] }} vCPU / {{ spec[1] }} GiB RAM</option>{% endfor %}</select></label>
+<label>Region<select name="region">{% for region in regions %}<option {% if region == 'us-west-2' %}selected{% endif %}>{{ region }}</option>{% endfor %}</select></label>
+<label>IAM role<select name="role" data-search-select="roles"><option value="">None</option>{% for role in roles %}<option value="{{ role }}">{{ role|resource_label }}</option>{% endfor %}</select></label>
+<button class="lab-button">Launch instance</button>
+</form><details><summary>Optional learning guide</summary><p>An AMI describes the operating system image used to launch an instance. Here it is metadata only. Instance types describe simulated CPU and RAM; no hardware is allocated. Instance launch is immediate in this lab.</p></details>
+</section>
+{% endblock %}

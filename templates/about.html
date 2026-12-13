@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}About Project CloudOps{% endblock %}
+{% block content %}
+<h1>About Project CloudOps</h1>
+<p class="subheading">An independent cloud operations training simulator for practicing incident investigation, infrastructure management and least-privilege access.</p>
+
+<section class="panel page-panel">
+  <div class="panel-heading"><h2>Project purpose</h2><span class="count">V{{ version }}</span></div>
+  <p>Project CloudOps connects cloud administration concepts with a ticket-driven support workflow. Learn to investigate symptoms, identify affected resources, make focused repairs and record evidence of a resolution in a safe, fictional environment.</p>
+  <p>Project direction and hands-on validation: John Perez. Implementation developed through an AI-assisted workflow.</p>
+  <div class="inline-actions"><a class="lab-button" href="{{ lab_url('resources') }}">Explore cloud resources</a><a class="lab-button lab-secondary" href="{{ lab_url('ticket_queue') }}">Open ticket queue</a></div>
+</section>
+
+<section class="panel page-panel">
+  <h2>Supported service modules</h2>
+  <div class="overview-grid about-services">
+    {% for service, description in [
+      ('S3 · Object storage', 'Practice bucket protection, object versions, scoped access and recovery.'),
+      ('IAM · Identity and access management', 'Create simulated users, groups, roles and policies; evaluate Allow and Deny decisions.'),
+      ('EC2 · Compute', 'Manage simulated instances, lifecycle, status checks and role-based S3 access.'),
+      ('VPC · Networking', 'Configure subnets, security groups and routes; evaluate simulated IPv4 connectivity.'),
+      ('CloudWatch · Monitoring', 'Investigate synthetic CPU metrics, single-sample alarms and application logs.'),
+      ('CloudTrail · Authorization history', 'Review recorded IAM authorization decisions and local event history.')
+    ] %}
+    <article class="panel about-service"><h3>{{ service }}</h3><p class="muted-copy">{{ description }}</p></article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel page-panel">
+  <h2>Training workflow</h2>
+  <ol class="about-workflow">
+    <li><strong>Receive an assignment.</strong> Use a local ticket or optionally import fictional assignments from your own private inbox.</li>
+    <li><strong>Investigate.</strong> Start the ticket; incident assignments prepare dedicated training resources. Inspect affected resources and use optional hints when needed.</li>
+    <li><strong>Repair and verify.</strong> Use the service controls. Incident tickets require objective resolution checks; ordinary tickets use the basic three-state workflow.</li>
+    <li><strong>Document the outcome.</strong> Record notes and a resolution summary, and review your history in Training progress.</li>
+  </ol>
+  <p class="muted-copy">Nine curated incident templates, with two fixed variations each, exercise single-root-cause and cross-service investigation. New assignments provide further practice; the application does not reset or replay existing incident records.</p>
+</section>
+
+<section class="panel page-panel">
+  <h2>How it works</h2>
+  <p>A local Flask application serves Jinja pages with HTML, CSS and JavaScript. Python service modules implement the simulation, while separate SQLite databases persist resources, tickets and history for each environment.</p>
+  <div class="overview-grid about-services">
+    <article class="panel about-service"><h3>Sandbox</h3><p class="muted-copy">A practice environment that starts empty for experimentation.</p></article>
+    <article class="panel about-service"><h3>Corporate</h3><p class="muted-copy">A preconfigured fictional company environment for structured support assignments.</p></article>
+  </div>
+  <p>Local operation requires no AWS account or credentials. Set a learner display name in Settings; it applies to new assignments while preserving historical records. Optional private GitHub inbox synchronization imports new assignments only; it does not upload training records or activate incidents automatically.</p>
+</section>
+
+<section class="panel page-panel">
+  <h2>Scope and limitations</h2>
+  <ul class="about-workflow">
+    <li>Independent educational software, not affiliated with AWS or a full AWS emulator.</li>
+    <li>No real cloud resources, virtual machines, packets or CPU measurements; no AWS API calls or AWS charges.</li>
+    <li>Simulated IAM is a limited training model; the identity switcher is not production authentication or multi-tenant isolation.</li>
+    <li>Use the app locally with fictional data. Keep private assignments, configuration, credentials and database files outside the application repository.</li>
+  </ul>
+  <p class="muted-copy">Setup, architecture, private inbox instructions and release history are documented in the project repository README and docs directory.</p>
+</section>
+{% endblock %}

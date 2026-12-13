@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Ticket queue{% endblock %}
+{% block content %}
+<p class="eyebrow">INCIDENT MANAGEMENT / {{ environments[environment] }}</p>
+<h1>Ticket queue</h1><p class="subheading">Search, filter and track your training work in {{ environments[environment] }}. Tickets are fictional and stored locally.</p>
+{% if error %}<p role="alert" class="lab-error">{{ error }}</p>{% endif %}
+{% if actor == 'lab-admin' %}
+<section class="panel page-panel">
+  <h2>GitHub assignment inbox</h2>
+  <p class="muted-copy">Import new fictional assignments into Sandbox and Corporate. Existing tickets, notes and statuses are never overwritten. Internet and GitHub access are required only for synchronization.</p>
+  <form method="post" action="{{ lab_url('sync_ticket_queue') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="actor" value="{{ actor }}">
+    <button class="lab-button">Sync tickets</button>
+  </form>
+</section>
+<section class="panel page-panel">
+  <details {% if creation_error %}open{% endif %}><summary>Assign a training ticket</summary>
+    <p class="muted-copy">Local assignment control. Assign a ticket without an internet connection.</p>
+    <form method="post" class="lab-form" action="{{ lab_url('create_ticket') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="actor" value="{{ actor }}">
+      <label>Ticket title<input name="title" required maxlength="120"></label>
+      <label>Service<select name="service">{% for value in services %}<option>{{ value }}</option>{% endfor %}</select></label>
+      <label>Priority<select name="priority">{% for value in priorities %}<option value="{{ value }}" {% if value == 'medium' %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></label>
+      <label>Difficulty<select name="difficulty">{% for value in difficulties %}<option>{{ value }}</option>{% endfor %}</select></label>
+      <label>Incident description<textarea name="description" required maxlength="4000" rows="4"></textarea></label>
+      <label>Expected outcome<textarea name="expected_outcome" required maxlength="2000" rows="3"></textarea></label>
+      <details><summary>Incident scenario (optional)</summary>
+        <p class="muted-copy">Training manager control. Choose a scenario matching Service; it will prepare resources only when the engineer starts the ticket.</p>
+        <label>Scenario template<select name="scenario_key"><option value="">Standard ticket (no scenario)</option>{% for key, recipe in scenario_options.items() %}<option value="{{ key }}">{{ recipe.service }} · {{ recipe.title }}</option>{% endfor %}</select></label>
+        <label>Scenario variation<select name="scenario_variant"><option value="default">Default</option><option value="alternate">Alternate</option></select></label>
+      </details>
+      <p class="muted-copy">Assigned to {{ learner_name }} · {{ environments[environment] }}</p>
+      <button class="lab-button">Assign ticket</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+<section class="panel page-panel">
+  <div class="panel-heading"><h2>Ticket catalog</h2><span class="count">{{ pagination.matching }} of {{ total }} tickets</span></div>
+  <form method="get" class="inventory-filter" action="{{ url_for('ticket_queue') }}">
+    <input type="hidden" name="env" value="{{ environment }}"><input type="hidden" name="actor" value="{{ actor }}">
+    <label>Search tickets<input type="search" name="search" value="{{ filters.search }}" maxlength="120" placeholder="INC number, ticket ID or title"></label>
+    <label>Status<select name="status"><option value="">All statuses</option>{% for code, label in ticket_status_labels.items() %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Service<select name="service"><option value="">All services</option>{% for value in services %}<option value="{{ value }}" {% if filters.service == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+    <label>Priority<select name="priority"><option value="">All priorities</option>{% for value in priorities %}<option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></label>
+    <label>Difficulty<select name="difficulty"><option value="">All difficulties</option>{% for value in difficulties %}<option value="{{ value }}" {% if filters.difficulty == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+    <button class="lab-button">Apply filters</button><a href="{{ lab_url('ticket_queue') }}">Clear filters</a>
+  </form>
+  {% if pagination.matching %}<p class="muted-copy">Showing {{ pagination.start }}–{{ pagination.end }} of {{ pagination.matching }} matching tickets</p>{% endif %}
+  {% for ticket in tickets %}
+  <div class="inventory-row training-record">
+    <div class="wrap-text">
+      <strong><a href="{{ lab_url('ticket_detail', ticket_id=ticket.id) }}">{{ ticket.display_id }} · {{ ticket.title }}</a></strong>
+      <p class="muted-copy training-meta">{{ ticket.service or 'Uncategorized' }} · {{ ticket.difficulty or 'Not recorded' }} · {{ ticket.assignee or 'Not recorded' }}{% if ticket.scenario_key %} · Incident ticket{% endif %}</p>
+      <details class="training-timestamps">
+        <summary>View timestamps</summary>
+        <p class="muted-copy">Assigned: {{ ticket.assigned_at|pacific_time if ticket.assigned_at else 'Not recorded' }}<br>
+        Started: {{ ticket.started_at|pacific_time if ticket.started_at else 'Not recorded' }}<br>
+        Completed: {{ ticket.completed_at|pacific_time if ticket.completed_at else 'Not recorded' }}</p>
+      </details>
+    </div>
+    <span class="status">{{ ticket.priority|title }} · {{ ticket_status_labels[ticket.status] }}</span>
+  </div>
+  {% else %}
+    <div class="empty-state"><span>▤</span>{% if total %}<h3>No matching tickets</h3><p>Clear filters or try another search.</p>{% else %}<h3>You're all caught up</h3><p>No scenarios have been assigned.</p>{% endif %}</div>
+  {% endfor %}
+  {% if pagination.pages > 1 %}
+  {% macro page_url(number) %}{{ lab_url('ticket_queue', page=number, search=filters.search, status=filters.status, service=filters.service, priority=filters.priority, difficulty=filters.difficulty) }}{% endmacro %}
+  <nav class="ticket-pagination" aria-label="Ticket pages">
+    {% if pagination.page > 1 %}<a href="{{ page_url(pagination.page - 1) }}">← Previous</a>{% else %}<span class="page-disabled">← Previous</span>{% endif %}
+    {% for number in pagination.numbers %}
+      {% if not loop.first and number > loop.previtem + 1 %}<span aria-hidden="true">…</span>{% endif %}
+      {% if number == pagination.page %}<span class="page-current" aria-current="page">{{ number }}</span>{% else %}<a href="{{ page_url(number) }}" aria-label="Page {{ number }}">{{ number }}</a>{% endif %}
+    {% endfor %}
+    {% if pagination.page < pagination.pages %}<a href="{{ page_url(pagination.page + 1) }}">Next →</a>{% else %}<span class="page-disabled">Next →</span>{% endif %}
+    <span class="muted-copy">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}
