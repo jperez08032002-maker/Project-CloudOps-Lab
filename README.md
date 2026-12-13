@@ -12,6 +12,12 @@ This public source distribution starts with the verified V1.0 application. The f
 
 **License:** [MIT](LICENSE).
 
+## Application preview
+
+![Project CloudOps V1.0 operations overview](docs/screenshots/overview.png)
+
+[**View the screenshot gallery and incident walkthrough**](docs/screenshots.md) — see the six service modules, simulated IAM identities, assignment workflow, a successful EC2 incident resolution and training records.
+
 ## What you can practice
 
 | Module | Supported simulation |

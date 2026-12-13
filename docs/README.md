@@ -4,6 +4,7 @@ Start with the [project README](../README.md) for setup and a capabilities overv
 
 ## Guides
 
+- [Application screenshot gallery and incident walkthrough](screenshots.md)
 - [Installation, first exercise, backup and troubleshooting](user-guide.md)
 - [Architecture](architecture.md)
 - [Configure your own private ticket inbox](private-ticket-inbox.md)
